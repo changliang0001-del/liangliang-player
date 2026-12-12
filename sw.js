@@ -1,5 +1,5 @@
 // 亮亮播放器：把页面自身缓存下来，添加到主屏幕后没有网络也能打开
-const CACHE = "liangliang-player-v6";
+const CACHE = "liangliang-player-v7";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png"];
 
 self.addEventListener("install", event => {
