@@ -94,8 +94,12 @@
   #speeds { display: flex; gap: 6px; margin-left: auto; }
   #speeds .ctl { min-width: 46px; padding: 10px 6px; font-size: 13px; }
   #speeds .ctl.on { background: linear-gradient(180deg, #bfe4ff, #6fb6ff); color: #06101f; }
+  .ctl.small { min-width: 44px; padding: 9px 8px; font-size: 13px; flex: none; }
   #error { color: #ff9c9c; text-align: center; padding: 8px; font-size: 13px; display: none; }
   [hidden] { display: none !important; }
+  /* 全屏：整个播放区（画面 + 控制条）铺满屏幕 */
+  #playerwrap:fullscreen { display: flex; flex-direction: column; background: #000; }
+  #playerwrap:-webkit-full-screen { display: flex; flex-direction: column; background: #000; }
 </style>
 </head>
 <body>
@@ -119,6 +123,7 @@
         <span id="cur">0:00</span>
         <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="进度">
         <span id="rem">-0:00</span>
+        <button class="ctl small" id="fs" aria-label="全屏">全屏</button>
       </div>
       <div class="row">
         <button class="ctl" id="back15">↺15秒</button>
@@ -236,6 +241,37 @@
     empty.hidden = false;
     file.value = "";    // 同一个文件重新选也能触发 change
   });
+
+  // 全屏：整个播放区进全屏（画面 + 控制条都在），并尽量顺手转成横屏
+  const fsBtn = $("fs");
+  fsBtn.addEventListener("click", async () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { screen.orientation.unlock(); } catch {}
+      if (document.exitFullscreen) await document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      return;
+    }
+    let entered = false;
+    try { await wrap.requestFullscreen(); entered = true; } catch {}
+    if (!entered && wrap.webkitRequestFullscreen) {
+      wrap.webkitRequestFullscreen();
+      entered = true;
+    }
+    if (!entered && video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();     // 老 iOS 的兜底：只有视频进原生全屏
+      return;
+    }
+    if (entered) {
+      try { await screen.orientation.lock("landscape"); } catch {}   // 不支持就靠手动转手机
+    }
+  });
+  const syncFsLabel = () => {
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    fsBtn.textContent = on ? "退出" : "全屏";
+    fsBtn.setAttribute("aria-label", on ? "退出全屏" : "全屏");
+  };
+  document.addEventListener("fullscreenchange", syncFsLabel);
+  document.addEventListener("webkitfullscreenchange", syncFsLabel);
 })();
 
 // 缓存自身，添加到主屏幕后离线也能打开
