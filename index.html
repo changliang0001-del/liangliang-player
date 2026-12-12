@@ -55,6 +55,17 @@
     box-shadow: 0 6px 22px rgba(70, 160, 255, .35);
   }
   .primary:active { transform: scale(.97); }
+  .ghost {
+    border: 1px solid rgba(127, 195, 255, .45); border-radius: 999px;
+    padding: 9px 22px; font-size: 14px; color: #bfe0ff; background: rgba(20, 40, 70, .35);
+  }
+  .ghost:active { background: rgba(40, 80, 130, .5); }
+  #locOut {
+    max-width: 320px; text-align: center; font-size: 13px; line-height: 1.7;
+    color: #cfe2ff; background: rgba(18, 34, 60, .5);
+    border: 1px solid rgba(90, 160, 230, .25); border-radius: 14px; padding: 12px 16px;
+  }
+  #locMap { color: #7fc3ff; text-decoration: none; font-weight: 600; display: inline-block; margin-top: 4px; }
 
   /* 播放页 */
   #stage { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; min-height: 0; position: relative; }
@@ -73,8 +84,14 @@
     font-size: 26px; line-height: 1; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
     padding-bottom: 3px;   /* ‹ 字符基线偏上，往下压一点居中 */
+    z-index: 5;
   }
   #back:active { background: rgba(0,0,0,.7); }
+  /* 假横屏里：转完之后布局的"左上角"会落到物理屏幕的状态栏/系统手势区，点不到；
+     挪到安全位置并加大 */
+  #playerwrap.rotated #stage { flex: 1; min-height: 0; }
+  #playerwrap.rotated #back { top: 50px; left: 80px; width: 60px; height: 60px; font-size: 36px; }
+  #playerwrap.rotated #name { top: 56px; left: 156px; }
   #controls { background: #0b1220; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
   .times { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 12px; color: #9db2cf; }
   input[type="range"] { flex: 1; appearance: none; height: 26px; background: transparent; }
@@ -109,6 +126,7 @@
     transform: translate(-50%, -50%) rotate(90deg);
     z-index: 100;
     background: #000;
+    display: flex; flex-direction: column;
   }
 </style>
 </head>
@@ -119,6 +137,8 @@
     <div class="liang-logo">亮</div>
     <p>从相册选一个视频开始播放，支持倍速和快进</p>
     <button class="primary" id="pick">选择视频</button>
+    <button class="ghost" id="locBtn">📍 定位</button>
+    <div id="locOut" hidden></div>
     <input type="file" id="file" accept="video/*" hidden>
   </section>
 
@@ -237,6 +257,37 @@
   video.addEventListener("error", () => {
     errorEl.hidden = false;
     errorEl.textContent = "这个视频打不开（格式不受支持）。";
+  });
+
+  // GPS 定位：显示经纬度和精度，附一个在苹果地图里查看的链接
+  const locBtn = $("locBtn"), locOut = $("locOut");
+  locBtn.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      locOut.hidden = false;
+      locOut.textContent = "这个浏览器不支持定位。";
+      return;
+    }
+    locOut.hidden = false;
+    locOut.textContent = "正在定位…";
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        const { latitude, longitude, accuracy } = position.coords;
+        const time = new Date(position.timestamp).toLocaleString("zh-CN");
+        locOut.innerHTML =
+          `纬度 ${latitude.toFixed(6)}°<br>经度 ${longitude.toFixed(6)}°<br>` +
+          `精度 ±${Math.round(accuracy)} 米<br>${time}<br>` +
+          `<a id="locMap" href="https://maps.apple.com/?ll=${latitude},${longitude}&q=当前位置" target="_blank" rel="noopener">在地图中查看 ›</a>`;
+      },
+      error => {
+        const reasons = {
+          1: "定位权限被拒绝了。到 设置 → 亮亮播放器（或 Safari）→ 位置 里选「允许」后再试。",
+          2: "暂时定不了位（信号不好或没开定位服务），换个位置再试。",
+          3: "定位超时了，再试一次。",
+        };
+        locOut.textContent = reasons[error.code] ?? "定位失败，再试一次。";
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+    );
   });
 
   setPlayIcon();
