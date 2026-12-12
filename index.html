@@ -60,12 +60,21 @@
   #stage { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; min-height: 0; position: relative; }
   video { width: 100%; max-height: 100%; object-fit: contain; background: #000; }
   #name {
-    position: absolute; top: 8px; left: 12px; right: 12px;
+    position: absolute; top: 12px; left: 64px; right: 12px;
     font-size: 12px; color: rgba(255,255,255,.75);
     text-shadow: 0 1px 3px rgba(0,0,0,.8);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     pointer-events: none;
   }
+  #back {
+    position: absolute; top: 6px; left: 10px;
+    width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: rgba(0,0,0,.45); color: #fff;
+    font-size: 26px; line-height: 1; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    padding-bottom: 3px;   /* ‹ 字符基线偏上，往下压一点居中 */
+  }
+  #back:active { background: rgba(0,0,0,.7); }
   #controls { background: #0b1220; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
   .times { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 12px; color: #9db2cf; }
   input[type="range"] { flex: 1; appearance: none; height: 26px; background: transparent; }
@@ -102,6 +111,7 @@
   <section id="playerwrap" hidden>
     <div id="stage">
       <video id="video" playsinline preload="metadata"></video>
+      <button id="back" aria-label="返回选片">‹</button>
       <div id="name"></div>
     </div>
     <div id="controls">
@@ -215,6 +225,17 @@
   });
 
   setPlayIcon();
+
+  // 返回选片页：停掉播放、释放文件
+  $("back").addEventListener("click", () => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = null; }
+    wrap.hidden = true;
+    empty.hidden = false;
+    file.value = "";    // 同一个文件重新选也能触发 change
+  });
 })();
 
 // 缓存自身，添加到主屏幕后离线也能打开
