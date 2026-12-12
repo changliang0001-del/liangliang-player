@@ -100,6 +100,16 @@
   /* 全屏：整个播放区（画面 + 控制条）铺满屏幕 */
   #playerwrap:fullscreen { display: flex; flex-direction: column; background: #000; }
   #playerwrap:-webkit-full-screen { display: flex; flex-direction: column; background: #000; }
+  /* iPhone 没有网页全屏接口：CSS 把整个播放区转 90° 铺满，做出横屏全屏，不受手机方向锁影响 */
+  #playerwrap.rotated {
+    position: fixed;
+    top: 50%; left: 50%;
+    width: 100vh; height: 100vw;
+    width: 100dvh; height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    z-index: 100;
+    background: #000;
+  }
 </style>
 </head>
 <body>
@@ -231,8 +241,9 @@
 
   setPlayIcon();
 
-  // 返回选片页：停掉播放、释放文件
+  // 返回选片页：停掉播放、释放文件（假横屏时先转回来）
   $("back").addEventListener("click", () => {
+    exitFakeLandscape();
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -242,36 +253,50 @@
     file.value = "";    // 同一个文件重新选也能触发 change
   });
 
-  // 全屏：整个播放区进全屏（画面 + 控制条都在），并尽量顺手转成横屏
+  // 全屏：电脑上用系统全屏；iPhone 上用 CSS 假横屏（不受方向锁影响，控制条还是自己的）
   const fsBtn = $("fs");
+  const isFullscreen = () =>
+    !!(document.fullscreenElement || document.webkitFullscreenElement) || wrap.classList.contains("rotated");
+  const enterFakeLandscape = () => { wrap.classList.add("rotated"); };
+  const exitFakeLandscape = () => { wrap.classList.remove("rotated"); };
+
   fsBtn.addEventListener("click", async () => {
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
+    if (isFullscreen()) {
+      exitFakeLandscape();
       try { screen.orientation.unlock(); } catch {}
-      if (document.exitFullscreen) await document.exitFullscreen().catch(() => {});
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen().catch(() => {});
+      else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+      syncFsLabel();
       return;
     }
     let entered = false;
-    try { await wrap.requestFullscreen(); entered = true; } catch {}
-    if (!entered && wrap.webkitRequestFullscreen) {
+    if (wrap.requestFullscreen) {
+      try { await wrap.requestFullscreen(); entered = !!document.fullscreenElement; } catch {}
+    } else if (wrap.webkitRequestFullscreen) {
       wrap.webkitRequestFullscreen();
-      entered = true;
-    }
-    if (!entered && video.webkitEnterFullscreen) {
-      video.webkitEnterFullscreen();     // 老 iOS 的兜底：只有视频进原生全屏
-      return;
+      entered = !!document.webkitFullscreenElement;
     }
     if (entered) {
-      try { await screen.orientation.lock("landscape"); } catch {}   // 不支持就靠手动转手机
+      try { await screen.orientation.lock("landscape"); } catch {}   // 支持的设备顺手锁横屏
+    } else {
+      enterFakeLandscape();   // iPhone：CSS 转横屏
     }
+    syncFsLabel();
   });
   const syncFsLabel = () => {
-    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const on = isFullscreen();
     fsBtn.textContent = on ? "退出" : "全屏";
     fsBtn.setAttribute("aria-label", on ? "退出全屏" : "全屏");
   };
   document.addEventListener("fullscreenchange", syncFsLabel);
   document.addEventListener("webkitfullscreenchange", syncFsLabel);
+
+  // 假横屏时如果手机自己真的转过去了（用户关了方向锁），就撤掉 CSS 旋转，用真横屏
+  const onResize = () => {
+    if (wrap.classList.contains("rotated") && innerWidth > innerHeight) exitFakeLandscape();
+    syncFsLabel();
+  };
+  addEventListener("resize", onResize);
 })();
 
 // 缓存自身，添加到主屏幕后离线也能打开
