@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>亮亮播放器</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="亮亮播放器">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: linear-gradient(160deg, #131a2e 0%, #0a0e1a 55%, #070a13 100%);
+    color: #eaf2ff;
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header {
+    text-align: center; font-size: 17px; font-weight: 600;
+    padding: 14px 0 10px; letter-spacing: 1px;
+  }
+  main { flex: 1; display: flex; flex-direction: column; }
+
+  /* 选片页 */
+  #empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+  .liang-logo {
+    width: 120px; height: 120px; border-radius: 28px;
+    background: linear-gradient(160deg, #131a2e, #0a0e1a);
+    border: 1.5px solid rgba(80, 170, 255, .35);
+    box-shadow: 0 0 42px rgba(60, 160, 255, .28);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 64px; font-weight: 700;
+    background-clip: padding-box;
+    color: #d8eeff;
+    text-shadow: 0 0 22px rgba(80, 180, 255, .9);
+    position: relative;
+  }
+  .liang-logo::after {
+    content: ""; position: absolute; right: 12px; bottom: 12px;
+    width: 0; height: 0; border-left: 11px solid #6bc6ff;
+    border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+    filter: drop-shadow(0 0 6px rgba(80, 180, 255, .9));
+  }
+  #empty p { margin: 0; color: #9db2cf; font-size: 14px; }
+  .primary {
+    border: 0; border-radius: 999px; padding: 13px 34px; font-size: 16px; font-weight: 600;
+    color: #06101f; background: linear-gradient(180deg, #bfe4ff, #6fb6ff);
+    box-shadow: 0 6px 22px rgba(70, 160, 255, .35);
+  }
+  .primary:active { transform: scale(.97); }
+
+  /* 播放页 */
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; min-height: 0; position: relative; }
+  video { width: 100%; max-height: 100%; object-fit: contain; background: #000; }
+  #name {
+    position: absolute; top: 8px; left: 12px; right: 12px;
+    font-size: 12px; color: rgba(255,255,255,.75);
+    text-shadow: 0 1px 3px rgba(0,0,0,.8);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  #controls { background: #0b1220; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .times { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 12px; color: #9db2cf; }
+  input[type="range"] { flex: 1; appearance: none; height: 26px; background: transparent; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: #7fc3ff; margin-top: -6px; box-shadow: 0 0 8px rgba(90,180,255,.8);
+  }
+  .row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+  .ctl {
+    border: 0; border-radius: 12px; min-width: 52px; padding: 10px 12px;
+    font-size: 15px; font-weight: 600; color: #eaf2ff;
+    background: rgba(255,255,255,.08);
+  }
+  .ctl:active { background: rgba(255,255,255,.18); }
+  #play { width: 64px; height: 64px; border-radius: 50%; font-size: 24px; background: rgba(120,190,255,.16); }
+  #speeds { display: flex; gap: 6px; margin-left: auto; }
+  #speeds .ctl { min-width: 46px; padding: 10px 6px; font-size: 13px; }
+  #speeds .ctl.on { background: linear-gradient(180deg, #bfe4ff, #6fb6ff); color: #06101f; }
+  #error { color: #ff9c9c; text-align: center; padding: 8px; font-size: 13px; display: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>亮亮播放器</header>
+<main>
+  <section id="empty">
+    <div class="liang-logo">亮</div>
+    <p>从相册选一个视频开始播放，支持倍速和快进</p>
+    <button class="primary" id="pick">选择视频</button>
+    <input type="file" id="file" accept="video/*" hidden>
+  </section>
+
+  <section id="playerwrap" hidden>
+    <div id="stage">
+      <video id="video" playsinline preload="metadata"></video>
+      <div id="name"></div>
+    </div>
+    <div id="controls">
+      <div class="times">
+        <span id="cur">0:00</span>
+        <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="进度">
+        <span id="rem">-0:00</span>
+      </div>
+      <div class="row">
+        <button class="ctl" id="back15">↺15秒</button>
+        <button class="ctl" id="play">▶</button>
+        <button class="ctl" id="fwd15">15秒↻</button>
+        <div id="speeds">
+          <button class="ctl on" data-rate="1">1×</button>
+          <button class="ctl" data-rate="1.5">1.5×</button>
+          <button class="ctl" data-rate="2">2×</button>
+          <button class="ctl" data-rate="3">3×</button>
+        </div>
+      </div>
+      <div id="error"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const file = $("file"), pick = $("pick"), video = $("video");
+  const empty = $("empty"), wrap = $("playerwrap"), nameEl = $("name"), errorEl = $("error");
+  const seek = $("seek"), cur = $("cur"), rem = $("rem");
+  const playBtn = $("play"), back15 = $("back15"), fwd15 = $("fwd15");
+  let currentRate = 1;
+  let objectURL = null;
+  let seeking = false;
+
+  pick.addEventListener("click", () => file.click());
+  file.addEventListener("change", () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = URL.createObjectURL(f);
+    errorEl.hidden = true; errorEl.textContent = "";
+    nameEl.textContent = f.name;
+    video.src = objectURL;
+    empty.hidden = true;
+    wrap.hidden = false;
+    // iOS 上 play() 必须由用户手势触发：选文件本身算手势链上的操作，失败也不报错，等用户点播放
+    video.play().catch(() => {});
+  });
+
+  const fmt = s => {
+    if (!isFinite(s) || s < 0) s = 0;
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    const mm = h ? String(m).padStart(2, "0") : m;
+    return (h ? h + ":" : "") + mm + ":" + String(sec).padStart(2, "0");
+  };
+
+  const applyRate = () => { video.playbackRate = currentRate; };
+  video.addEventListener("loadedmetadata", applyRate);   // 换片后倍速会被重置，补上
+  video.addEventListener("ratechange", () => {
+    if (Math.abs(video.playbackRate - currentRate) > 0.01) applyRate();
+  });
+
+  const paint = () => {
+    const d = video.duration || 0, t = video.currentTime || 0;
+    if (!seeking) seek.value = d ? Math.round(t / d * 1000) : 0;
+    cur.textContent = fmt(t);
+    rem.textContent = "-" + fmt(d - t);
+  };
+  video.addEventListener("timeupdate", paint);
+  video.addEventListener("durationchange", paint);
+
+  seek.addEventListener("input", () => { seeking = true; });
+  seek.addEventListener("change", () => {
+    const d = video.duration || 0;
+    if (d) video.currentTime = seek.value / 1000 * d;
+    seeking = false;
+    video.play().catch(() => {});
+  });
+
+  const skip = seconds => {
+    const d = video.duration;
+    let t = video.currentTime + seconds;
+    if (isFinite(d)) t = Math.min(Math.max(t, 0), d);
+    video.currentTime = t;
+    paint();
+  };
+  fwd15.addEventListener("click", () => skip(15));
+  back15.addEventListener("click", () => skip(-15));
+
+  const setPlayIcon = () => { playBtn.textContent = video.paused ? "▶" : "❙❙"; };
+  video.addEventListener("play", setPlayIcon);
+  video.addEventListener("pause", setPlayIcon);
+  const toggle = () => video.paused ? video.play().catch(()=>{}) : video.pause();
+  playBtn.addEventListener("click", toggle);
+  video.addEventListener("click", toggle);
+
+  document.querySelectorAll("#speeds .ctl").forEach(button => {
+    button.addEventListener("click", () => {
+      currentRate = parseFloat(button.dataset.rate);
+      applyRate();
+      document.querySelectorAll("#speeds .ctl").forEach(b => b.classList.toggle("on", b === button));
+    });
+  });
+
+  video.addEventListener("error", () => {
+    errorEl.hidden = false;
+    errorEl.textContent = "这个视频打不开（格式不受支持）。";
+  });
+
+  setPlayIcon();
+})();
+
+// 缓存自身，添加到主屏幕后离线也能打开
+if ("serviceWorker" in navigator) {
+  addEventListener("DOMContentLoaded", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
